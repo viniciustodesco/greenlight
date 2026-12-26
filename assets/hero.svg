@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" role="img" aria-label="Greenlight. Your Claude Code sessions stop. Greenlight finds out why and gets them moving, on your signal.">
+<rect width="1200" height="440" rx="18" fill="#10151c"/>
+<g transform="translate(64 60)">
+<rect width="112" height="320" rx="56" fill="#1b232d" stroke="#313c49" stroke-width="2"/>
+<circle cx="56" cy="62" r="34" fill="#4a2226"/>
+<circle cx="56" cy="160" r="34" fill="#4a3a18"/>
+<circle cx="56" cy="258" r="46" fill="#2fd47a" opacity=".16"/>
+<circle cx="56" cy="258" r="34" fill="#2fd47a"/>
+</g>
+<g font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<text x="224" y="150" font-size="68" font-weight="700" fill="#f3f6f9" letter-spacing="-2">Greenlight</text>
+<text x="226" y="206" font-size="25" fill="#b3bfcc">Your agents stop.</text>
+<text x="226" y="242" font-size="25" fill="#b3bfcc">Find out why, and get</text>
+<text x="226" y="278" font-size="25" fill="#b3bfcc">them moving again.</text>
+<text x="226" y="334" font-size="25" font-weight="600" fill="#2fd47a">On your signal.</text>
+</g>
+<rect x="596" y="60" width="548" height="320" rx="12" fill="#0a0e13" stroke="#313c49" stroke-width="2"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="17" fill="#b3bfcc">
+<text x="624" y="104"><tspan fill="#ff7b72">error</tspan></text><text x="744" y="104">checkout-api</text><text x="940" y="104" fill="#7d8b99">12 min</text>
+<text x="624" y="134"><tspan fill="#f2c14e">question</tspan></text><text x="744" y="134">docs-refresh</text><text x="940" y="134" fill="#7d8b99">34 min</text>
+<text x="624" y="164" fill="#7d8b99">idle</text><text x="744" y="164">flaky-tests</text><text x="940" y="164" fill="#7d8b99">2 h</text>
+<path d="M624 188H1116" stroke="#313c49"/>
+<text x="624" y="222" fill="#f3f6f9">run 12 -&gt; checkout-api</text>
+<text x="624" y="250">"The API is back. Finish the tests."</text>
+<text x="624" y="294"><tspan fill="#2fd47a">&gt;</tspan><tspan fill="#f3f6f9" dx="10">go 12</tspan></text>
+<text x="624" y="338" fill="#2fd47a">sent once, exactly as approved</text>
+</g>
+</svg>

@@ -1,0 +1,140 @@
+import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+type Block = { type: string; text?: string; id?: string; name?: string; tool_use_id?: string };
+
+export type Entry = {
+  type?: string;
+  subtype?: string;
+  uuid?: string;
+  timestamp?: string;
+  isMeta?: boolean;
+  isSidechain?: boolean;
+  isApiErrorMessage?: boolean;
+  error?: string;
+  origin?: { kind?: string } | null;
+  promptSource?: string;
+  content?: unknown;
+  message?: { role?: string; content?: string | Block[] };
+};
+
+export type Signal = "waiting" | "error" | "question" | "interrupted" | "stopped_by_user" | "idle";
+
+export type Summary = {
+  lastId: string | null;
+  signal: Signal;
+  error: string | null;
+  lastHumanAt: number | null;
+  humans: { at: number; text: string; typed: boolean }[];
+  replies: { at: number; text: string }[];
+  recap: string | null;
+};
+
+const CHUNKS = [1, 8, 32].map((mb) => mb * 1024 * 1024);
+
+export function findTranscript(projectsDir: string, sessionId: string): string | null {
+  if (!/^[\w-]+$/.test(sessionId) || !existsSync(projectsDir)) return null;
+  for (const dir of readdirSync(projectsDir)) {
+    const path = join(projectsDir, dir, `${sessionId}.jsonl`);
+    if (existsSync(path)) return path;
+  }
+  return null;
+}
+
+function readTail(path: string, bytes: number): { entries: Entry[]; whole: boolean } {
+  const fd = openSync(path, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const length = Math.min(size, bytes);
+    const buffer = Buffer.alloc(length);
+    let read = 0;
+    while (read < length) {
+      const count = readSync(fd, buffer, read, length - read, size - length + read);
+      if (count === 0) break;
+      read += count;
+    }
+    const lines = buffer.subarray(0, read).toString("utf8").split("\n");
+    if (size > length) lines.shift(); // The first line is probably cut.
+    const entries: Entry[] = [];
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        entries.push(JSON.parse(line) as Entry);
+      } catch {
+        // The last line may still be being written.
+      }
+    }
+    return { entries, whole: size <= length };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Transcripts can exceed 100 MB: read the tail and grow only until enough human input is found. */
+export function readTranscript(path: string, humans = 1): Summary {
+  for (const bytes of CHUNKS) {
+    const { entries, whole } = readTail(path, bytes);
+    const summary = summarize(entries);
+    if (whole || summary.humans.length >= humans || bytes === CHUNKS.at(-1)) return summary;
+  }
+  throw new Error("unreachable");
+}
+
+function textOf(entry: Entry): string {
+  const content = entry.message?.content;
+  if (typeof content === "string") return content.trim();
+  if (!Array.isArray(content)) return "";
+  return content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("\n").trim();
+}
+
+function isHuman(entry: Entry): boolean {
+  if (entry.type !== "user" || entry.isMeta) return false;
+  return entry.origin?.kind === "human" || (!entry.origin && ["typed", "queued"].includes(entry.promptSource ?? ""));
+}
+
+export function summarize(entries: Entry[]): Summary {
+  const out: Summary = {
+    lastId: null, signal: "idle", error: null, lastHumanAt: null, humans: [], replies: [], recap: null,
+  };
+  const pending = new Map<string, string>();
+  let last: Entry | null = null;
+  let lastReply: Entry | null = null;
+  for (const entry of entries) {
+    if (entry.isSidechain) continue;
+    const at = Date.parse(entry.timestamp ?? "");
+    if (entry.type === "system" && entry.subtype === "away_summary" && typeof entry.content === "string") {
+      out.recap = entry.content;
+    }
+    if (entry.type !== "user" && entry.type !== "assistant") continue;
+    if (!entry.isMeta) last = entry;
+    if (entry.type === "assistant") lastReply = entry;
+    const text = textOf(entry);
+    if (isHuman(entry)) {
+      out.recap = null; // An older recap no longer describes the session.
+      pending.clear();
+      lastReply = null;
+      out.humans.push({ at, text, typed: entry.promptSource === "typed" || entry.promptSource === "queued" });
+      if (Number.isFinite(at)) out.lastHumanAt = at;
+    } else if (entry.type === "assistant" && text) {
+      out.replies.push({ at, text });
+    }
+    if (Array.isArray(entry.message?.content)) {
+      for (const block of entry.message.content) {
+        if (block.type === "tool_use" && block.id) pending.set(block.id, block.name ?? "");
+        if (block.type === "tool_result" && block.tool_use_id) pending.delete(block.tool_use_id);
+      }
+    }
+  }
+  if (!last) return out;
+  out.lastId = last.uuid ?? null;
+  const text = textOf(last);
+  // Automatic notifications can land after an API error without the agent ever recovering.
+  if (lastReply?.isApiErrorMessage) {
+    out.signal = "error";
+    out.error = lastReply.error ?? "unknown";
+  } else if (last.type === "user" && text.startsWith("[Request interrupted by user")) out.signal = "stopped_by_user";
+  else if ([...pending.values()].some((name) => name === "AskUserQuestion" || name === "ExitPlanMode")) out.signal = "question";
+  else if (pending.size > 0 || last.type === "user") out.signal = "interrupted";
+  else if (/\?[\s*_)"'`]*$/.test(text)) out.signal = "question";
+  return out;
+}

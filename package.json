@@ -1,0 +1,21 @@
+{
+  "name": "greenlight",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reviews stopped Claude Code sessions and proposes the next step, with approval enforced in code",
+  "type": "module",
+  "bin": {
+    "greenlight": "src/cli.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'tests/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
