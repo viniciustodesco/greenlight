@@ -76,3 +76,24 @@ test("a resume after an API error inherits the sensitivity of the interrupted wo
   w.transcript([human("deploy it"), reply("Working."), human("keep going", OLD + 3000), error]);
   assert.match(w.propose("Continue").out, /prod$/);
 });
+
+test("commands anywhere in the last two turns count, on any line", (t) => {
+  const w = world(t);
+  const call = (n: number, name: string, input: object) =>
+    reply("", OLD + n, { message: { content: [{ type: "tool_use", id: `c${n}`, name, input }] } });
+  const quiet = [2, 3, 4, 5, 6].map((n) => call(n, "Bash", { command: "ls" }));
+  const propose = (entries: object[]) => { w.transcript(entries); return w.propose("Continue").out; };
+  assert.match(propose([human("do it"), call(1, "Bash", { command: "cd app\nkubectl apply -f x.yml" }), ...quiet]), /prod$/);
+  assert.match(propose([human("do it"), call(1, "mcp__x__run", { steps: [{ target: "a\trm" }] }), ...quiet]), /prod$/);
+  assert.match(propose([human("do it"), call(1, "Bash", { command: "rm x" }), human("and now?", OLD + 2), reply("Ready.", OLD + 3)]), /prod$/);
+  assert.doesNotMatch(propose([human("do it"), call(1, "Write", { file_path: "a.ts", content: "delete x" }), ...quiet]), /prod$/);
+});
+
+test("an unread previous request makes the proposal sensitive", (t) => {
+  const w = world(t);
+  const filler = { type: "attachment", data: "x".repeat(17 * 1024 * 1024) };
+  w.transcript([human("deploy it"), filler, filler, human("go on", OLD + 1), reply("Working.")]);
+  assert.match(w.propose("Continue").out, /prod$/);
+  w.transcript([human("write docs"), human("go on", OLD + 1), reply("Working.")]);
+  assert.doesNotMatch(w.propose("Continue").out, /prod$/);
+});

@@ -28,8 +28,10 @@ export type Summary = {
   humans: { at: number; text: string; typed: boolean }[];
   replies: { at: number; text: string }[];
   recap: string | null;
-  /** What a reply would act on: text since the previous request, plus recent and unfinished tool calls. */
+  /** What a reply would act on: text and tool calls since the previous request. */
   context: string[];
+  /** False when the previous request may lie before the part that was read. */
+  contextComplete: boolean;
 };
 
 const CHUNKS = [1, 8, 32].map((mb) => mb * 1024 * 1024);
@@ -77,6 +79,7 @@ export function readTranscript(path: string, humans = 1): Summary {
   for (const bytes of CHUNKS) {
     const { entries, whole } = readTail(path, bytes);
     const summary = summarize(entries);
+    summary.contextComplete = whole || summary.humans.length >= 2;
     if (whole || summary.humans.length >= humans || bytes === CHUNKS.at(-1)) return summary;
   }
   throw new Error("unreachable");
@@ -94,12 +97,26 @@ function isHuman(entry: Entry): boolean {
   return entry.origin?.kind === "human" || (!entry.origin && ["typed", "queued"].includes(entry.promptSource ?? ""));
 }
 
+/** Raw strings, not JSON: an escaped newline would glue "n" to the next command. */
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (value === null || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, item]) => [key, ...strings(item)]);
+}
+
+// Text written to or searched in local files is not an action, and would flag nearly every coding session.
+const FILE_TOOLS = new Set(["Read", "Write", "Edit", "NotebookEdit", "Grep", "Glob"]);
+
+function describeCall(block: Block): string {
+  const name = block.name ?? "";
+  return FILE_TOOLS.has(name) ? name : [name, ...strings(block.input)].join("\n");
+}
+
 export function summarize(entries: Entry[]): Summary {
   const out: Summary = {
-    lastId: null, signal: "idle", error: null, lastHumanAt: null, humans: [], replies: [], recap: null, context: [],
+    lastId: null, signal: "idle", error: null, lastHumanAt: null, humans: [], replies: [], recap: null, context: [], contextComplete: true,
   };
   const pending = new Map<string, string>();
-  const calls = new Map<string, string>();
   let turns: string[][] = [[]];
   let stopped = false;
   let last: Entry | null = null;
@@ -132,14 +149,13 @@ export function summarize(entries: Entry[]): Summary {
       for (const block of entry.message.content) {
         if (block.type === "tool_use" && block.id) {
           pending.set(block.id, block.name ?? "");
-          calls.set(block.id, `${block.name ?? ""} ${JSON.stringify(block.input ?? "")}`);
+          turns.at(-1)!.push(describeCall(block));
         }
         if (block.type === "tool_result" && block.tool_use_id) pending.delete(block.tool_use_id);
       }
     }
   }
-  const recent = [...calls.keys()].slice(-3);
-  out.context = [...turns.flat(), ...new Set([...recent, ...pending.keys()].map((id) => calls.get(id) ?? ""))];
+  out.context = turns.flat();
   if (!last) return out;
   out.lastId = last.uuid ?? null;
   const text = textOf(last);

@@ -37,7 +37,7 @@ node src/cli.ts limits balanced
 node src/cli.ts limits send-it --set autoPerHour=10  # tune any row
 ```
 
-**No profile unlocks production.** Deploys, merges, pipelines and destructive actions always need you to type `go 12 prod`. The check also covers what the message would continue: the recent conversation and the last tool calls, not just the words "keep going".
+**No profile unlocks production.** Deploys, merges, pipelines and destructive actions always need you to type `go 12 prod`. The check also covers what the message would continue: the conversation and commands since your previous request, not just the words "keep going".
 
 ## What happens to a message
 

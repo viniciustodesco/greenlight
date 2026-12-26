@@ -103,7 +103,7 @@ function main(argv: string[]): void {
     }
     case "propose":
     case "review": {
-      const target = observe(session());
+      const target = observe(session(), 2);
       const decision = command === "propose" ? "unblock" : need(values.decision, "--decision");
       if (!DECISIONS.includes(decision as Decision) || (command === "review" && decision === "unblock")) {
         throw new Error("--decision must be leave or needs_operator; use propose to unblock");
@@ -116,8 +116,8 @@ function main(argv: string[]): void {
       if (message && target.status !== "idle") throw new Error(`the session is ${target.status}, not idle`);
       if (message && /[^\P{C}\n\t]/u.test(message)) throw new Error("the message has control or invisible characters");
       // "Yes, go on" is as sensitive as whatever it answers.
-      const { context } = target.summary;
-      const sensitive = message !== null && (context.length === 0 || [message, ...context].some(isSensitive));
+      const { context, contextComplete } = target.summary;
+      const sensitive = message !== null && (!contextComplete || context.length === 0 || [message, ...context].some(isSensitive));
       const run = addReview({ sessionId: target.sessionId, name: target.name, cwd: target.cwd, state: target.state,
         decision: decision as Decision, seen: redact(need(values.seen, "--seen")), reason: redact(need(values.reason, "--reason")),
         message, sensitive });
