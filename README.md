@@ -16,6 +16,8 @@ cd greenlight
 node src/cli.ts start
 ```
 
+The repo ships its hooks in `.claude/settings.json`: any Claude Code session opened in this folder runs them, and they block Bash and messages if they fail. Your other folders are not affected.
+
 Then say `scan`, or `next`. To watch a single session and leave the rest alone, use `start --only <id>`.
 
 ## Pick your light
@@ -93,7 +95,7 @@ Tell it "leave this one until the PR merges" and it records a **hold**: the sess
 
 Rules live in `profile/` and history in `state/`. Both stay on your Mac and out of git. History keeps session names, folders, review notes and proposed messages, not transcripts.
 
-Known credential formats and Brazilian CPFs are masked before anything is shown or stored. What the agent reads does go to your model provider, as in any Claude Code session.
+Known credential formats and Brazilian CPFs are masked in conversation text and review notes before they are shown or stored. Session names and folder paths are kept as they are. What the agent reads does go to your model provider, as in any Claude Code session.
 
 ## Know the limits
 

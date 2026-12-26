@@ -38,8 +38,8 @@ test("a review cools down until the conversation moves", (t) => {
 test("a hold leaves the queue until it ends", (t) => {
   const w = world(t);
   assert.match(w.cli("teach", "--session", SID, "--words", "hold on", "--rule", "wait", "--hold").err, /--ends-when/);
-  w.cli("teach", "--session", SID, "--words", "hold on", "--rule", "wait", "--hold", "--ends-when", "PR merged");
-  assert.equal(JSON.parse(w.cli("scan").out).held[0].endsWhen, "PR merged");
+  w.cli("teach", "--session", SID, "--words", "hold on", "--rule", "wait", "--hold", "--ends-when", "PR merged password=hunter22");
+  assert.equal(JSON.parse(w.cli("scan").out).held[0].endsWhen, "PR merged password=[REDACTED]");
   w.cli("end-lesson", "1", "--evidence", "merged");
   const out = JSON.parse(w.cli("scan").out);
   assert.deepEqual([out.held.length, out.candidates.length], [0, 1]);
@@ -72,7 +72,7 @@ test("signals", () => {
 });
 
 test("redaction", () => {
-  const fake = ["gh" + "p_" + "a1B2".repeat(9), "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc-def", "AKIA" + "ABCDEFGH12345678",
+  const fake = ["gh" + "p_" + "a1B2".repeat(9), "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc-def", "AKIA" + "ABCDEFGH12345678", "sk" + "_live_" + "a1B2".repeat(6), "AI" + "za" + "a1B2".repeat(9),
     "mongodb://user:p@ss@host/db", 'export "Password": "hunter22"', "AWS_SECRET_ACCESS_KEY=abc/def+1", "123.456.789-00", "Bearer abcdefgh123"];
   for (const secret of fake) assert.match(redact(secret), /\[REDACTED\]/, secret);
   assert.equal(redact("mongodb://user:p@ss@host/db"), "mongodb://[REDACTED]@host/db");

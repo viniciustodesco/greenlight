@@ -170,7 +170,7 @@ function main(argv: string[]): void {
       if (values.hold && !values["ends-when"] && !expiresAt) throw new Error("a hold needs --ends-when or --expires");
       const id = addLesson({ scope, target: target && (scope === "project" ? target.cwd : target.sessionId),
         words: redact(need(values.words, "--words")), rule: redact(need(values.rule, "--rule")), hold: values.hold,
-        endsWhen: values["ends-when"] ?? null, expiresAt });
+        endsWhen: values["ends-when"] ? redact(values["ends-when"]) : null, expiresAt });
       return print(`lesson ${id} saved (${scope}${values.hold ? ", hold" : ""})`);
     }
     case "limits": {
