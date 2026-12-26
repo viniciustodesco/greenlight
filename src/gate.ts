@@ -17,7 +17,7 @@ export function isSensitive(message: string): boolean {
     .replace(/[_\d]+/g, " ").toLowerCase());
 }
 
-const PENDING = /\?|n['’]t\b|\b(?:not|yet|still|without|wait|hold|block|n[aã]o|ainda|sem|nem|aguard|esper|bloque|falta|precis|dev[eo]|pr[oó]xim|vou|vamos|posso|quer|pode|quando|antes|depois|need|must|should|will|going to|next|can|want|before|after|then|to be|ready|pending|pendente)/iu;
+const PENDING = /\?|n['’]t\b|\b(?:not|yet|still|remain|todo|to-do|plan|let me|ll|without|wait|hold|block|n[aã]o|ainda|sem|nem|aguard|esper|bloque|falta|precis|dev[eo]|pr[oó]xim|vou|vamos|posso|quer|pode|quando|antes|depois|need|must|should|will|going to|next|can|want|before|after|then|to be|ready|pending|pendente)/iu;
 const FINISHED = /(?<![\p{L}\w-])\p{L}+(?:ad[oa]s?|id[oa]s?|ed)(?![\p{L}\w-])/giu;
 
 /**

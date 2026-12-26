@@ -172,7 +172,7 @@ export function summarize(entries: Entry[]): Summary {
   }
   // Repeated "go on" prompts that only met errors must not push the real work out of view.
   const earlier = turns.slice(0, -1).findLastIndex((turn) => turn.some((item) => item.kind !== "request"));
-  out.contextComplete = earlier >= 0;
+  out.contextComplete = earlier >= 1; // turns[0] has no request: it may be the end of a turn cut by the tail read.
   out.context = turns.slice(Math.max(0, earlier)).flat();
   const call = (text: string) => out.context.push({ kind: "call", text });
   for (const block of [...calls.values()].slice(-3)) call(describeCall(block));

@@ -122,7 +122,7 @@ test("a finished action in a report is not sensitive, a pending one is", (t) => 
   const w = world(t);
   const out = (text: string) => { w.transcript([human("do it"), reply(text)]); return w.propose("Continue").out; };
   for (const s of ["Sessions stay on the old version until restarted.", "As sessões continuam na versão antiga até serem reiniciadas."]) assert.doesNotMatch(out(s), /prod$/, s);
-  for (const s of ["The new version is not deployed yet. Continue?", "A versão nova não foi publicada ainda. Continuo?", "It isn't deployed.",
+  for (const s of ["The new version is not deployed yet. Continue?", "A versão nova não foi publicada ainda. Continuo?", "It isn't deployed.", "Next steps:\n- tables dropped", "Remaining:\n- service restarted", "I'll get it deployed.",
     "Service restarted. Shall I go on?", "It still needs to be deployed.", "O serviço precisa ser reiniciado.", "Tests pass; the push is missing.", "8 commits, sem push."]) assert.match(out(s), /prod$/, s);
   w.transcript([human("keep the removed files"), reply("Ok.")]);
   assert.match(w.propose("Continue").out, /prod$/); // Requests are never softened.
@@ -138,4 +138,17 @@ test("file paths, unfinished edits and repeated prompts keep their sensitivity",
   assert.doesNotMatch(out([human("do it"), call(1, "Write", { file_path: "a.ts", content: "drop table" }), done(1), reply("Ok.")]), /prod$/);
   const errors = [3, 5, 7].flatMap((n) => [human("go on", OLD + n), reply("API Error", OLD + n + 1, { isApiErrorMessage: true, error: "server_error" })]);
   assert.match(out([human("do it"), call(1, "Bash", { command: "kubectl apply -f x" }), done(1), ...errors]), /prod$/);
+});
+
+test("a turn cut by the tail read does not count as complete context", (t) => {
+  const w = world(t);
+  const filler = (mb: number) => ({ type: "attachment", data: "x".repeat(mb * 1024 * 1024) });
+  const error = (n: number) => reply("API Error", OLD + n, { isApiErrorMessage: true, error: "server_error" });
+  const rest = [reply("Working on it.", OLD + 1), human("go on", OLD + 2), error(3), human("go on", OLD + 4), error(5)];
+  w.transcript([human("deploy it"), filler(2), ...rest]); // The request is found by reading further back.
+  assert.match(w.propose("Continue").out, /prod$/);
+  w.transcript([human("write docs"), filler(17), filler(17), ...rest]); // Out of reach: assume the worst.
+  assert.match(w.propose("Continue").out, /prod$/);
+  w.transcript([human("write docs"), filler(2), ...rest]);
+  assert.doesNotMatch(w.propose("Continue").out, /prod$/);
 });
