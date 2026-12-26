@@ -56,6 +56,12 @@ export function observe(session: Session, humans = 1): Observed {
   return { ...session, summary, state };
 }
 
+/** Set by `start --only`. The hooks inherit it from the Claude Code process, out of the agent's reach. */
+export function inScope(sessionId: string): boolean {
+  const only = process.env["GREENLIGHT_ONLY"];
+  return !only || only === sessionId;
+}
+
 export function resolveSession(sessions: Session[], query: string): Session {
   const found = sessions.filter((s) => s.sessionId === query || s.name === query ||
     (query.length >= 6 && s.sessionId.startsWith(query)));

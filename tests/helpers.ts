@@ -22,7 +22,7 @@ export function world(t: TestContext) {
   chmodSync(bin, 0o755);
   mkdirSync(join(dir, "projects", "p"), { recursive: true });
   const env = { ...process.env, GREENLIGHT_HOME: dir, GREENLIGHT_CLAUDE_BIN: bin,
-    GREENLIGHT_PROJECTS_DIR: join(dir, "projects"), CLAUDE_CODE_SESSION_ID: "self" };
+    GREENLIGHT_PROJECTS_DIR: join(dir, "projects"), CLAUDE_CODE_SESSION_ID: "self", GREENLIGHT_ONLY: "" };
   const run = (file: string, args: string[], input = "") => {
     const r = spawnSync(process.execPath, [join(SRC, file), ...args], { env, input, encoding: "utf8" });
     return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
@@ -30,7 +30,7 @@ export function world(t: TestContext) {
   const own = join(dir, "own.jsonl");
   const write = (path: string, entries: object[]) => writeFileSync(path, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
   const w = {
-    dir, own, write,
+    dir, own, write, env,
     sessions: (rows: object[]) => writeFileSync(join(dir, "sessions.json"), JSON.stringify(rows)),
     session: (extra: object = {}) => ({ sessionId: SID, cwd: "/tmp/app", name: "work", kind: "interactive", status: "idle", ...extra }),
     transcript: (entries: object[], id = SID) => write(join(dir, "projects", "p", `${id}.jsonl`), entries),

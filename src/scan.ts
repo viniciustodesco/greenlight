@@ -1,10 +1,10 @@
 import { readLimits, type Limits } from "./limits.ts";
 import { redact } from "./redact.ts";
-import { listSessions, observe, type Observed } from "./sessions.ts";
+import { inScope, listSessions, observe, type Observed } from "./sessions.ts";
 import { matches, readLessons, readRuns, type Lesson, type Run } from "./store.ts";
 import type { Signal } from "./transcript.ts";
 
-const URGENCY: Signal[] = ["waiting", "error", "question", "interrupted", "idle", "stopped_by_user"];
+const URGENCY: Signal[] = ["waiting", "error", "decision", "question", "interrupted", "idle", "stopped_by_user"];
 
 export function tail(text: string, limit = 500): string {
   const clean = redact(text); // Redact first: a cut credential would escape the patterns.
@@ -38,6 +38,7 @@ export function classify(all: Observed[], runs: Run[], lessons: Lesson[], limits
     const last = summary.replies.at(-1);
     candidates.push({
       id, name, cwd, kind, signal: summary.signal, waitingFor: session.waitingFor, error: summary.error,
+      awaitsOperator: summary.awaitsOperator,
       idleMin: last ? Math.round((now - last.at) / 60_000) : null,
       lastRequest: tail(summary.humans.at(-1)?.text ?? "", 300),
       lastReply: tail(last?.text ?? ""),
@@ -59,7 +60,7 @@ export function scan(now = Date.now()) {
   const observed: Observed[] = [];
   let running = 0;
   for (const session of sessions) {
-    if (session.sessionId === self) continue;
+    if (session.sessionId === self || !inScope(session.sessionId)) continue;
     if (session.status === "busy") {
       running++;
       continue;
@@ -71,6 +72,6 @@ export function scan(now = Date.now()) {
       errors.push({ id: session.sessionId.slice(0, 8), error: (error as Error).message });
     }
   }
-  return { profile: limits.profile, coverage: errors.length ? "partial" : "full", running,
+  return { profile: limits.profile, only: process.env["GREENLIGHT_ONLY"] || null, coverage: errors.length ? "partial" : "full", running,
     ...classify(observed, readRuns(), readLessons(now), limits, now), errors };
 }

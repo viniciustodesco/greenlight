@@ -1,8 +1,8 @@
 /** Approval rules. The operator's typed prompt, or the chosen limits, release one exact message, once. */
 import { autoAllows, readLimits, type Limits } from "./limits.ts";
-import { listSessions, observe, type Observed, type Session } from "./sessions.ts";
+import { inScope, listSessions, observe, type Observed, type Session } from "./sessions.ts";
 import { addEvent, locked, readRuns, type Run } from "./store.ts";
-import { readTranscript, type Summary } from "./transcript.ts";
+import { readTranscript, type Context, type Summary } from "./transcript.ts";
 
 const MINUTE = 60_000;
 
@@ -15,6 +15,18 @@ const SENSITIVE = new RegExp("\\b(?:" +
 export function isSensitive(message: string): boolean {
   return SENSITIVE.test(message.replace(/([a-z])([A-Z])/g, "$1 $2").normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/[_\d]+/g, " ").toLowerCase());
+}
+
+const INTENT = /\?|\b(?:falta|precis|dev[eo]|pr[oó]xim|vou|vamos|posso|quer|pode|quando|antes|depois|need|must|should|will|going to|next|can|want|before|after|then|to be|ready|pending|pendente)/iu;
+const FINISHED = /(?<![\p{L}\w-])\p{L}+(?:ad[oa]s?|id[oa]s?|ed)(?![\p{L}\w-])/giu;
+
+/**
+ * Requests, commands and proposed messages match on any sensitive word. In the agent's prose, a finished
+ * action ("the servers were restarted") is a report, unless the sentence also points at something still to do.
+ */
+export function isSensitiveContext({ kind, text }: Context): boolean {
+  if (kind !== "reply") return isSensitive(text);
+  return text.split(/(?<=[.!?;:])\s+|\n+/).some((s) => isSensitive(INTENT.test(s) ? s : s.replace(FINISHED, " ")));
 }
 
 /** The whole prompt must be the approval, so quoted or wrapped text never approves anything. */
@@ -56,6 +68,7 @@ export function typedByHuman(own: Summary, run: Pick<Run, "run" | "at" | "sensit
 /** Why a proposal needs the operator, or null when the limits let it go alone. */
 export function needsApproval(run: Pick<Run, "sensitive" | "sessionId">, current: Observed, runs: Run[], limits: Limits, now: number): string | null {
   if (run.sensitive) return "it touches production or an irreversible action";
+  if (current.summary.awaitsOperator) return "the session asked for the operator's own decision";
   if (!autoAllows(limits, current.summary.signal)) return `the limits require approval for "${current.summary.signal}"`;
   const auto = runs.filter((r) => r.auto && r.releasedAt !== null);
   if (auto.filter((r) => now - r.releasedAt! < 60 * MINUTE).length >= limits.autoPerHour) return "the hourly automatic limit was reached";
@@ -84,6 +97,7 @@ export function checkSend(to: string, message: string, runs: Run[], sessions: Se
   const run = same.findLast((r) => r.status === "approved") ?? same.findLast((r) => r.status === "proposed");
   if (!run) return { deny: "no approved proposal has this exact recipient and message. Use propose first." };
   if (now - (run.approvedAt ?? run.at) > limits.approvalTtlMin * MINUTE) return { deny: `run ${run.run} expired. Propose again.` };
+  if (!inScope(run.sessionId)) return { deny: "this Greenlight was started for another session only." };
   const named = sessions.filter((s) => s.name === run.name);
   if (named.length !== 1 || named[0]!.sessionId !== run.sessionId) {
     return { deny: `"${run.name}" no longer identifies only the reviewed session. Ask the operator to /rename it.` };
@@ -124,7 +138,7 @@ export function release(input: { to?: unknown; message?: unknown }, transcript: 
 export function checkBash(command: string): string | null {
   if (/\bclaude\b[^|;&]*\s(-p|--print|-r|--resume|-c|--continue)\b/.test(command)) return "do not drive other sessions through the claude CLI";
   if (/osascript|cc-socks|tmux\s+send/.test(command)) return "do not type into other sessions";
-  if (/journal\.jsonl|src\/hook\.ts|src\/gate\.ts|GREENLIGHT_HOME/.test(command)) return "approvals are written only by the operator's prompt";
+  if (/journal\.jsonl|src\/hook\.ts|src\/gate\.ts|GREENLIGHT_(?:HOME|ONLY)/.test(command)) return "approvals are written only by the operator's prompt";
   if (/limits\.json|(?:cli\.ts|greenlight)["']?\s+["']?limits["']?\s+[^\s|;&]/.test(command)) return "only the operator changes the limits, in their own terminal";
   return null;
 }

@@ -18,7 +18,9 @@ export type Entry = {
   message?: { role?: string; content?: string | Block[] };
 };
 
-export type Signal = "waiting" | "error" | "question" | "interrupted" | "stopped_by_user" | "idle";
+export type Signal = "waiting" | "error" | "decision" | "question" | "interrupted" | "stopped_by_user" | "idle";
+
+export type Context = { kind: "request" | "reply" | "call"; text: string };
 
 export type Summary = {
   lastId: string | null;
@@ -28,11 +30,20 @@ export type Summary = {
   humans: { at: number; text: string; typed: boolean }[];
   replies: { at: number; text: string }[];
   recap: string | null;
-  /** What a reply would act on: text and tool calls since the previous request. */
-  context: string[];
-  /** False when the previous request may lie before the part that was read. */
+  /** What a reply would act on: everything since the last earlier turn in which the agent did real work. */
+  context: Context[];
+  /** False when that earlier turn may lie before the part that was read. */
   contextComplete: boolean;
+  /** The agent said it needs the operator's own yes, even without a question mark. */
+  awaitsOperator: boolean;
 };
+
+const AWAITS = new RegExp([
+  /\b(?:your|seus?|teu)\s+["“'*]*(?:yes|ok|sim|approval|go-ahead|decision|aprova[cç][aã]o|aval|decis[aã]o)(?![\p{L}])/u,
+  /\b(?:decis[aã]o|a[cç][aã]o)\s+(?:[eé]\s+)?sua(?![\p{L}])/u, /\bdecis[aã]o para voc[eê]/u,
+  /\bme (?:diga|confirme|d[eê]) (?:o |um )?["“'*]*(?:sim|ok)(?![\p{L}])/u,
+  /\b(?:waiting (?:for|on) you(?:r)?|up to you|needs? your|your (?:call|move))\b/u,
+].map((r) => r.source).join("|"), "iu");
 
 const CHUNKS = [1, 8, 32].map((mb) => mb * 1024 * 1024);
 
@@ -79,8 +90,8 @@ export function readTranscript(path: string, humans = 1): Summary {
   for (const bytes of CHUNKS) {
     const { entries, whole } = readTail(path, bytes);
     const summary = summarize(entries);
-    summary.contextComplete = whole || summary.humans.length >= 2;
-    if (whole || summary.humans.length >= humans || bytes === CHUNKS.at(-1)) return summary;
+    summary.contextComplete ||= whole;
+    if (whole || (summary.humans.length >= humans && (humans < 2 || summary.contextComplete)) || bytes === CHUNKS.at(-1)) return summary;
   }
   throw new Error("unreachable");
 }
@@ -109,15 +120,18 @@ const FILE_TOOLS = new Set(["Read", "Write", "Edit", "NotebookEdit", "Grep", "Gl
 
 function describeCall(block: Block): string {
   const name = block.name ?? "";
-  return FILE_TOOLS.has(name) ? name : [name, ...strings(block.input)].join("\n");
+  if (!FILE_TOOLS.has(name)) return [name, ...strings(block.input)].join("\n");
+  const input = block.input as { file_path?: unknown; notebook_path?: unknown } | undefined;
+  return /Edit|Write/.test(name) ? `${name} ${String(input?.file_path ?? input?.notebook_path ?? "")}` : name;
 }
 
 export function summarize(entries: Entry[]): Summary {
   const out: Summary = {
-    lastId: null, signal: "idle", error: null, lastHumanAt: null, humans: [], replies: [], recap: null, context: [], contextComplete: true,
+    lastId: null, signal: "idle", error: null, lastHumanAt: null, humans: [], replies: [], recap: null, context: [], contextComplete: false, awaitsOperator: false,
   };
   const pending = new Map<string, string>();
-  let turns: string[][] = [[]];
+  const turns: Context[][] = [[]];
+  const calls = new Map<string, Block>();
   let stopped = false;
   let last: Entry | null = null;
   let lastReply: Entry | null = null;
@@ -135,7 +149,7 @@ export function summarize(entries: Entry[]): Summary {
       stopped = true; // Holds until the operator writes again, whatever lands in between.
     } else if (isHuman(entry)) {
       stopped = false;
-      turns = [...turns.slice(-1), [text]];
+      turns.push([{ kind: "request", text }]);
       out.recap = null; // An older recap no longer describes the session.
       pending.clear();
       lastReply = null;
@@ -143,19 +157,28 @@ export function summarize(entries: Entry[]): Summary {
       if (Number.isFinite(at)) out.lastHumanAt = at;
     } else if (entry.type === "assistant" && text) {
       out.replies.push({ at, text });
-      if (!entry.isApiErrorMessage) turns.at(-1)!.push(text);
+      if (!entry.isApiErrorMessage) turns.at(-1)!.push({ kind: "reply", text });
     }
     if (Array.isArray(entry.message?.content)) {
       for (const block of entry.message.content) {
         if (block.type === "tool_use" && block.id) {
           pending.set(block.id, block.name ?? "");
-          turns.at(-1)!.push(describeCall(block));
+          calls.set(block.id, block);
+          turns.at(-1)!.push({ kind: "call", text: describeCall(block) });
         }
         if (block.type === "tool_result" && block.tool_use_id) pending.delete(block.tool_use_id);
       }
     }
   }
-  out.context = turns.flat();
+  // Repeated "go on" prompts that only met errors must not push the real work out of view.
+  const earlier = turns.slice(0, -1).findLastIndex((turn) => turn.some((item) => item.kind !== "request"));
+  out.contextComplete = earlier >= 0;
+  out.context = turns.slice(Math.max(0, earlier)).flat();
+  const call = (text: string) => out.context.push({ kind: "call", text });
+  for (const block of [...calls.values()].slice(-3)) call(describeCall(block));
+  for (const id of pending.keys()) call(strings(calls.get(id)?.input).join("\n")); // A reply resumes these.
+  const lastSaid = turns.at(-1)!.findLast((item) => item.kind === "reply")?.text ?? "";
+  out.awaitsOperator = AWAITS.test(lastSaid) || AWAITS.test(out.recap ?? "");
   if (!last) return out;
   out.lastId = last.uuid ?? null;
   const text = textOf(last);
@@ -166,6 +189,7 @@ export function summarize(entries: Entry[]): Summary {
     out.error = lastReply.error ?? "unknown";
   } else if ([...pending.values()].some((name) => name === "AskUserQuestion" || name === "ExitPlanMode")) out.signal = "question";
   else if (pending.size > 0 || last.type === "user") out.signal = "interrupted";
+  else if (out.awaitsOperator) out.signal = "decision";
   else if (/\?[\s*_)"'`]*$/.test(text)) out.signal = "question";
   return out;
 }

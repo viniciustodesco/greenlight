@@ -165,3 +165,18 @@ test("sensitive words and side doors", () => {
   for (const c of [`claude --resume ${SID} -p hi`, "osascript -e x", "echo x >> state/journal.jsonl", "node src/cli.ts limits send-it", "cat x > profile/limits.json"]) assert.ok(checkBash(c), c);
   for (const c of ["node src/cli.ts scan", "node src/cli.ts limits"]) assert.equal(checkBash(c), null);
 });
+
+test("--only hides and blocks every other session", (t) => {
+  const w = world(t);
+  w.propose("Continue");
+  w.type("go 1");
+  w.env.GREENLIGHT_ONLY = "another-session";
+  assert.deepEqual(JSON.parse(w.cli("scan").out).candidates, []);
+  assert.match(w.cli("show", SID).err, /another session only/);
+  assert.match(w.propose("Continue").err, /another session only/);
+  denied(w.send("Continue"), /another session only/);
+  w.env.GREENLIGHT_ONLY = SID;
+  assert.equal(JSON.parse(w.cli("scan").out).only, SID);
+  allowed(w.send("Continue"));
+  assert.match(w.cli("start", "--only", "missing").err, /0 open sessions/);
+});

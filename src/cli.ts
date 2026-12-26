@@ -3,17 +3,17 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { isSensitive, needsApproval } from "./gate.ts";
+import { isSensitive, isSensitiveContext, needsApproval } from "./gate.ts";
 import { PROFILES, readLimits, saveLimits } from "./limits.ts";
 import { redact } from "./redact.ts";
 import { scan, tail } from "./scan.ts";
-import { listSessions, observe, resolveSession } from "./sessions.ts";
+import { inScope, listSessions, observe, resolveSession } from "./sessions.ts";
 import { addEvent, addLesson, addReview, DECISIONS, endLesson, getRun, home, locked, readLessons, readRuns, ROOT,
   type Decision, type Lesson } from "./store.ts";
 
 const HELP = `greenlight <command>
 
-  start [claude args]                       open the Greenlight session
+  start [--only <id>] [claude args]         open the Greenlight session, for every session or just one
   scan                                      stopped sessions, most urgent first (read-only)
   show <id> [--turns 6]                     requests and replies of one session (read-only)
   propose <id> --seen --reason --message    record a message for approval; sends nothing
@@ -62,9 +62,12 @@ function main(argv: string[]): void {
   const [command, ...rest] = argv;
   if (!command || command === "help" || command === "--help") return print(HELP);
   if (command === "start") {
+    const at = rest.indexOf("--only");
+    const only = at < 0 ? null : resolveSession(listSessions(), rest.splice(at, 2)[1] ?? "");
     initProfile();
     const prompt = "Take the Greenlight role described in CLAUDE.md and run the first scan.";
-    const result = spawnSync("claude", ["--name", "GREENLIGHT", ...rest, prompt], { cwd: ROOT, stdio: "inherit" });
+    const result = spawnSync("claude", ["--name", "GREENLIGHT", ...rest, prompt], { cwd: ROOT, stdio: "inherit",
+      env: { ...process.env, GREENLIGHT_ONLY: only?.sessionId ?? "" } });
     if (result.error) throw result.error;
     process.exitCode = result.status ?? 1;
     return;
@@ -85,7 +88,11 @@ function main(argv: string[]): void {
     if (!Number.isInteger(value) || value < 1) throw new Error(`${command} needs a positive number`);
     return value;
   };
-  const session = (query = positionals[0]) => resolveSession(listSessions(), need(query, "a session id"));
+  const session = (query = positionals[0]) => {
+    const found = resolveSession(listSessions(), need(query, "a session id"));
+    if (!inScope(found.sessionId)) throw new Error("this Greenlight was started for another session only");
+    return found;
+  };
 
   switch (command) {
     case "scan": return print(scan());
@@ -117,7 +124,7 @@ function main(argv: string[]): void {
       if (message && /[^\P{C}\n\t]/u.test(message)) throw new Error("the message has control or invisible characters");
       // "Yes, go on" is as sensitive as whatever it answers.
       const { context, contextComplete } = target.summary;
-      const sensitive = message !== null && (!contextComplete || context.length === 0 || [message, ...context].some(isSensitive));
+      const sensitive = message !== null && (!contextComplete || context.length === 0 || isSensitive(message) || context.some(isSensitiveContext));
       const run = addReview({ sessionId: target.sessionId, name: target.name, cwd: target.cwd, state: target.state,
         decision: decision as Decision, seen: redact(need(values.seen, "--seen")), reason: redact(need(values.reason, "--reason")),
         message, sensitive });

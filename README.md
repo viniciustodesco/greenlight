@@ -16,7 +16,7 @@ cd greenlight
 node src/cli.ts start
 ```
 
-Then say `scan`, or `next`.
+Then say `scan`, or `next`. To watch a single session and leave the rest alone, use `start --only <id>`.
 
 ## Pick your light
 
@@ -36,6 +36,8 @@ node src/cli.ts limits                               # what is active
 node src/cli.ts limits balanced
 node src/cli.ts limits send-it --set autoPerHour=10  # tune any row
 ```
+
+**No profile answers for you.** When a session says it needs your yes, Greenlight brings it to you, with or without a question mark.
 
 **No profile unlocks production.** Deploys, merges, pipelines and destructive actions always need you to type `go 12 prod`. The check also covers what the message would continue: the conversation and commands since your previous request, not just the words "keep going".
 
@@ -96,7 +98,7 @@ Known credential formats and Brazilian CPFs are masked before anything is shown 
 ## Know the limits
 
 - **It prevents mistakes. It is not a sandbox.** An agent with a free shell could get around it.
-- **Sensitive actions are detected by keywords**, in English and Portuguese. Expect some extra prompts, and do not rely on it to catch every phrasing.
+- **Sensitive actions are detected by keywords**, in English and Portuguese. A finished action in a report ("the servers were restarted") does not count, but pending ones do. Expect some extra prompts, and do not rely on it to catch every phrasing.
 - **Transcripts are not a stable API.** A Claude Code update can break the scan.
 - **Different permission modes can hold a message** in the receiving session until you accept it there.
 - `focus` and `handoff` support Terminal.app only.
