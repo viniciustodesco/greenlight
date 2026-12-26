@@ -18,11 +18,12 @@ export function isSensitive(message: string): boolean {
 }
 
 const PENDING = /\?|n['’]t\b|\b(?:not|yet|still|remain|todo|to-do|plan|let me|ll|without|wait|hold|block|n[aã]o|ainda|sem|nem|aguard|esper|bloque|falta|precis|dev[eo]|pr[oó]xim|vou|vamos|posso|quer|pode|quando|antes|depois|need|must|should|will|going to|next|can|want|before|after|then|to be|ready|pending|pendente)/iu;
-const FINISHED = /(?<![\p{L}\w-])\p{L}+(?:ad[oa]s?|id[oa]s?|ed)(?![\p{L}\w-])/giu;
+const FINISHED = /(?<![\p{L}\w-])(?:was|were|been|foi|foram|sido|until|at[eé] ser(?:em)?)\s+\p{L}+(?:ad[oa]s?|id[oa]s?|ed)(?![\p{L}\w-])/giu;
 
 /**
  * Requests, commands and proposed messages match on any sensitive word. In the agent's prose, a finished
- * action ("the servers were restarted") is a report only when nothing in the whole reply is asked, negated or left to do.
+ * action ("the servers were restarted") is a report only in an
+ * explicit past form, and only when nothing in the whole reply is asked, negated or left to do. Anything else counts.
  */
 export function isSensitiveContext({ kind, text }: Context): boolean {
   if (kind !== "reply") return isSensitive(text);
