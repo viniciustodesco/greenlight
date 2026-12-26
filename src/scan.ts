@@ -37,7 +37,7 @@ export function classify(all: Observed[], runs: Run[], lessons: Lesson[], limits
     }
     const last = summary.replies.at(-1);
     candidates.push({
-      id, name, cwd, kind, signal: summary.signal, waitingFor: session.waitingFor, error: summary.error,
+      id, state, reviewed: previous?.state === state, name, cwd, kind, signal: summary.signal, waitingFor: session.waitingFor, error: summary.error,
       awaitsOperator: summary.awaitsOperator,
       idleMin: last ? Math.round((now - last.at) / 60_000) : null,
       lastRequest: tail(summary.humans.at(-1)?.text ?? "", 300),

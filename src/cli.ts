@@ -7,6 +7,7 @@ import { isSensitive, isSensitiveContext, needsApproval } from "./gate.ts";
 import { PROFILES, readLimits, saveLimits } from "./limits.ts";
 import { redact } from "./redact.ts";
 import { scan, tail } from "./scan.ts";
+import { watch } from "./watch.ts";
 import { inScope, listSessions, observe, resolveSession } from "./sessions.ts";
 import { addEvent, addLesson, addReview, DECISIONS, endLesson, getRun, home, locked, readLessons, readRuns, ROOT,
   type Decision, type Lesson } from "./store.ts";
@@ -15,6 +16,7 @@ const HELP = `greenlight <command>
 
   start [--only <id>] [claude args]         open the Greenlight session, for every session or just one
   scan                                      stopped sessions, most urgent first (read-only)
+  watch                                     block until a session stops, print it and exit (read-only)
   show <id> [--turns 6]                     requests and replies of one session (read-only)
   propose <id> --seen --reason --message    record a message for approval; sends nothing
   review <id> --decision leave|needs_operator --seen --reason
@@ -38,6 +40,14 @@ function initProfile(): void {
   }
 }
 
+/** Text goes in as arguments, never as script. A missing banner must not fail the proposal. */
+function notify(title: string, body: string): void {
+  if (process.platform !== "darwin" || process.env["GREENLIGHT_NOTIFY"] === "0") return;
+  spawnSync("/usr/bin/osascript", ["-e", "on run argv", "-e",
+    'display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"', "-e", "end run", title, body],
+    { timeout: 5000, stdio: "ignore" });
+}
+
 function focus(pid: number | undefined, dryRun: boolean): string {
   if (!pid) throw new Error("this session has no terminal");
   const tty = execFileSync("/bin/ps", ["-o", "tty=", "-p", String(pid)], { encoding: "utf8" }).trim();
@@ -58,14 +68,14 @@ end tell`;
   return `${dryRun ? "found" : "focused"} ${tty}`;
 }
 
-function main(argv: string[]): void {
+async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
   if (!command || command === "help" || command === "--help") return print(HELP);
   if (command === "start") {
     const at = rest.indexOf("--only");
     const only = at < 0 ? null : resolveSession(listSessions(), rest.splice(at, 2)[1] ?? "");
     initProfile();
-    const prompt = "Take the Greenlight role described in CLAUDE.md and run the first scan.";
+    const prompt = "Take the Greenlight role described in CLAUDE.md and run the first scan, then keep watching.";
     const result = spawnSync("claude", ["--name", "GREENLIGHT", ...rest, prompt], { cwd: ROOT, stdio: "inherit",
       env: { ...process.env, GREENLIGHT_ONLY: only?.sessionId ?? "" } });
     if (result.error) throw result.error;
@@ -96,6 +106,10 @@ function main(argv: string[]): void {
 
   switch (command) {
     case "scan": return print(scan());
+    case "watch": {
+      const found = await watch(Number(process.env["GREENLIGHT_WATCH_MS"]) || 15_000);
+      return found ? print(found) : undefined;
+    }
     case "show": {
       const turns = Math.min(50, Math.max(1, Number(values.turns) || 6));
       const target = observe(session(), turns);
@@ -131,6 +145,7 @@ function main(argv: string[]): void {
       if (message) {
         const why = needsApproval({ sensitive, sessionId: target.sessionId }, target, readRuns(), readLimits(), Date.now());
         if (!why) return print(`run ${run} proposed to "${target.name}". The limits allow sending it now without approval.`);
+        notify(`Greenlight: ${target.name}`, `go ${run}${sensitive ? " prod" : ""} -> ${message}`.slice(0, 200));
       }
       return print(message ? `run ${run} proposed to "${target.name}". Operator approves with: go ${run}${sensitive ? " prod" : ""}`
         : `run ${run} recorded: ${decision}`);
@@ -197,7 +212,7 @@ function main(argv: string[]): void {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   try {
-    main(process.argv.slice(2));
+    await main(process.argv.slice(2));
   } catch (error) {
     console.error(`greenlight: ${(error as Error).message}`);
     process.exitCode = 1;

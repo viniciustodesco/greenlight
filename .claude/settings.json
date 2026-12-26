@@ -2,6 +2,7 @@
   "permissions": {
     "allow": [
       "Bash(node src/cli.ts scan)",
+      "Bash(node src/cli.ts watch)",
       "Bash(node src/cli.ts show:*)",
       "Bash(node src/cli.ts propose:*)",
       "Bash(node src/cli.ts review:*)",

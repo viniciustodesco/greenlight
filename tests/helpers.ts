@@ -22,9 +22,9 @@ export function world(t: TestContext) {
   chmodSync(bin, 0o755);
   mkdirSync(join(dir, "projects", "p"), { recursive: true });
   const env = { ...process.env, GREENLIGHT_HOME: dir, GREENLIGHT_CLAUDE_BIN: bin,
-    GREENLIGHT_PROJECTS_DIR: join(dir, "projects"), CLAUDE_CODE_SESSION_ID: "self", GREENLIGHT_ONLY: "" };
+    GREENLIGHT_PROJECTS_DIR: join(dir, "projects"), CLAUDE_CODE_SESSION_ID: "self", GREENLIGHT_ONLY: "", GREENLIGHT_NOTIFY: "0", GREENLIGHT_WATCH_MS: "50" };
   const run = (file: string, args: string[], input = "") => {
-    const r = spawnSync(process.execPath, [join(SRC, file), ...args], { env, input, encoding: "utf8" });
+    const r = spawnSync(process.execPath, [join(SRC, file), ...args], { env, input, encoding: "utf8", timeout: 20_000 });
     return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
   };
   const own = join(dir, "own.jsonl");

@@ -18,7 +18,7 @@ node src/cli.ts start
 
 The repo ships its hooks in `.claude/settings.json`: any Claude Code session opened in this folder runs them, and they block Bash and messages if they fail. Your other folders are not affected.
 
-Then say `scan`, or `next`. To watch a single session and leave the rest alone, use `start --only <id>`.
+That is all. It scans once and then **keeps watching**: when a session stops, it wakes up by itself, and a macOS notification tells you when it needs your `go`. Waiting uses no tokens. To watch a single session and leave the rest alone, use `start --only <id>`.
 
 ## Pick your light
 
@@ -81,6 +81,7 @@ The agent runs these for you. They also work by hand, as `node src/cli.ts <comma
 
 | | |
 |---|---|
+| `watch` | waits until a session stops; the agent keeps this running |
 | `scan` | stopped sessions, most urgent first |
 | `show <id>` | recent requests and replies from one session |
 | `propose` · `review` | record a message for approval, or the decision to leave it alone |
