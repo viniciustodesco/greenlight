@@ -81,3 +81,13 @@ test("redaction", () => {
     assert.equal(redact(plain), plain);
   }
 });
+
+test("an operator stop survives notifications and API errors", () => {
+  const stop = { type: "user", uuid: "s", message: { content: "[Request interrupted by user]" } };
+  const notice = { type: "user", uuid: "n", origin: { kind: "task-notification" }, message: { content: "<task-notification>" } };
+  const error = reply("API Error", OLD, { isApiErrorMessage: true, error: "server_error" });
+  for (const rest of [[stop, notice], [error, stop], [stop, error], [stop, notice, reply("Noted.")]]) {
+    assert.equal(summarize([human("a"), ...rest]).signal, "stopped_by_user");
+  }
+  assert.equal(summarize([human("a"), stop, human("go on"), reply("Done.")]).signal, "idle");
+});

@@ -62,3 +62,17 @@ test("invalid limits are refused, and a broken file blocks sending", (t) => {
   writeFileSync(join(w.dir, "profile", "limits.json"), '{"profile":"send-it","overrides":{"approveAll":true}}');
   assert.equal(w.send("Continue").code, 2);
 });
+
+test("a resume after an API error inherits the sensitivity of the interrupted work", (t) => {
+  const w = world(t);
+  w.cli("limits", "send-it");
+  const error = reply("API Error", OLD + 9000, { isApiErrorMessage: true, error: "server_error" });
+  const call = (command: string) => reply("", OLD + 2000, { message: { content: [{ type: "tool_use", id: "c", name: "Bash", input: { command } }] } });
+  for (const work of [[reply("Starting the deploy now.")], [reply("On it."), call("kubectl apply -f x.yml")]]) {
+    w.transcript([human("do it"), ...work, error]);
+    assert.match(w.propose("Continue").out, /go \d+ prod$/);
+    denied(w.send("Continue"), /touches production/);
+  }
+  w.transcript([human("deploy it"), reply("Working."), human("keep going", OLD + 3000), error]);
+  assert.match(w.propose("Continue").out, /prod$/);
+});

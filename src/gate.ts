@@ -6,9 +6,16 @@ import { readTranscript, type Summary } from "./transcript.ts";
 
 const MINUTE = 60_000;
 
-const SENSITIVE = /\b(?:(?:deploy|pipeline|merge|publi[cq]|aprov|approv|apag|delet|remov|revog|exclu|destr|migra|reinici|restart|rollback|releas)[\p{L}\w]*|prod|prd|produ[cç][aã]o|production|push|sobe|subir|suba|kubectl|helm|terraform|drop|truncate|purge|rm|force|hard)(?![\p{L}\w])/iu;
+// Stems, matched after accents, underscores, digits and camelCase are normalized. English and Portuguese.
+const SENSITIVE = new RegExp("\\b(?:" +
+  "(?:re|un|auto)?(?:deploy|pipeline|merg|publi[cq]|aprov|approv|apag|delet|remov|revo[gk]|exclu|destr|migra|reinici|restart|releas|" +
+  "push|drop|truncat|purg|forc|reset|wip[ei]|kill|cancel|disabl|desativ|derrub)[a-z]*|" +
+  "roll(?:ed|ing)?[ -]?back[a-z]*|prod|prd|producao|production|sobe|subir|suba|subindo|go live|kubectl|helm|terraform|rm|hard)\\b");
 
-export const isSensitive = (message: string) => SENSITIVE.test(message);
+export function isSensitive(message: string): boolean {
+  return SENSITIVE.test(message.replace(/([a-z])([A-Z])/g, "$1 $2").normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[_\d]+/g, " ").toLowerCase());
+}
 
 /** The whole prompt must be the approval, so quoted or wrapped text never approves anything. */
 export function parseApproval(prompt: string): { run: number; sensitive: boolean } | null {

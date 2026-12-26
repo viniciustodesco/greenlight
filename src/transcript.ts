@@ -1,7 +1,7 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-type Block = { type: string; text?: string; id?: string; name?: string; tool_use_id?: string };
+type Block = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string };
 
 export type Entry = {
   type?: string;
@@ -28,6 +28,8 @@ export type Summary = {
   humans: { at: number; text: string; typed: boolean }[];
   replies: { at: number; text: string }[];
   recap: string | null;
+  /** What a reply would act on: text since the previous request, plus recent and unfinished tool calls. */
+  context: string[];
 };
 
 const CHUNKS = [1, 8, 32].map((mb) => mb * 1024 * 1024);
@@ -94,9 +96,12 @@ function isHuman(entry: Entry): boolean {
 
 export function summarize(entries: Entry[]): Summary {
   const out: Summary = {
-    lastId: null, signal: "idle", error: null, lastHumanAt: null, humans: [], replies: [], recap: null,
+    lastId: null, signal: "idle", error: null, lastHumanAt: null, humans: [], replies: [], recap: null, context: [],
   };
   const pending = new Map<string, string>();
+  const calls = new Map<string, string>();
+  let turns: string[][] = [[]];
+  let stopped = false;
   let last: Entry | null = null;
   let lastReply: Entry | null = null;
   for (const entry of entries) {
@@ -109,7 +114,11 @@ export function summarize(entries: Entry[]): Summary {
     if (!entry.isMeta) last = entry;
     if (entry.type === "assistant") lastReply = entry;
     const text = textOf(entry);
-    if (isHuman(entry)) {
+    if (entry.type === "user" && text.startsWith("[Request interrupted by user")) {
+      stopped = true; // Holds until the operator writes again, whatever lands in between.
+    } else if (isHuman(entry)) {
+      stopped = false;
+      turns = [...turns.slice(-1), [text]];
       out.recap = null; // An older recap no longer describes the session.
       pending.clear();
       lastReply = null;
@@ -117,23 +126,29 @@ export function summarize(entries: Entry[]): Summary {
       if (Number.isFinite(at)) out.lastHumanAt = at;
     } else if (entry.type === "assistant" && text) {
       out.replies.push({ at, text });
+      if (!entry.isApiErrorMessage) turns.at(-1)!.push(text);
     }
     if (Array.isArray(entry.message?.content)) {
       for (const block of entry.message.content) {
-        if (block.type === "tool_use" && block.id) pending.set(block.id, block.name ?? "");
+        if (block.type === "tool_use" && block.id) {
+          pending.set(block.id, block.name ?? "");
+          calls.set(block.id, `${block.name ?? ""} ${JSON.stringify(block.input ?? "")}`);
+        }
         if (block.type === "tool_result" && block.tool_use_id) pending.delete(block.tool_use_id);
       }
     }
   }
+  const recent = [...calls.keys()].slice(-3);
+  out.context = [...turns.flat(), ...new Set([...recent, ...pending.keys()].map((id) => calls.get(id) ?? ""))];
   if (!last) return out;
   out.lastId = last.uuid ?? null;
   const text = textOf(last);
   // Automatic notifications can land after an API error without the agent ever recovering.
-  if (lastReply?.isApiErrorMessage) {
+  if (stopped) out.signal = "stopped_by_user";
+  else if (lastReply?.isApiErrorMessage) {
     out.signal = "error";
     out.error = lastReply.error ?? "unknown";
-  } else if (last.type === "user" && text.startsWith("[Request interrupted by user")) out.signal = "stopped_by_user";
-  else if ([...pending.values()].some((name) => name === "AskUserQuestion" || name === "ExitPlanMode")) out.signal = "question";
+  } else if ([...pending.values()].some((name) => name === "AskUserQuestion" || name === "ExitPlanMode")) out.signal = "question";
   else if (pending.size > 0 || last.type === "user") out.signal = "interrupted";
   else if (/\?[\s*_)"'`]*$/.test(text)) out.signal = "question";
   return out;

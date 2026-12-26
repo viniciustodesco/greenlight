@@ -160,8 +160,8 @@ test("only a whole-prompt approval counts", () => {
 
 test("sensitive words and side doors", () => {
   // Portuguese is covered on purpose: sessions may run in either language.
-  for (const m of ["deploy it", "approve the run", "merge the PR", "faça o deploy", "aprovação da run", "roda em produção", "mergeia o PR", "git push", "apague a fila", "exclua a tabela", "rm -rf x"]) assert.ok(isSensitive(m), m);
-  for (const m of ["continue os testes", "produto novo", "responda a pergunta"]) assert.ok(!isSensitive(m), m);
+  for (const m of ["deploy it", "approve the run", "merge the PR", "pushed it", "dropping the table", "redeploy", "rolling back", "DEPLOY_PRD", "prod2", "runDeploy", "forçar", "faça o deploy", "aprovação da run", "roda em produção", "mergeia o PR", "git push", "apague a fila", "exclua a tabela", "rm -rf x"]) assert.ok(isSensitive(m), m);
+  for (const m of ["continue os testes", "produto novo", "new product page", "responda a pergunta"]) assert.ok(!isSensitive(m), m);
   for (const c of [`claude --resume ${SID} -p hi`, "osascript -e x", "echo x >> state/journal.jsonl", "node src/cli.ts limits send-it", "cat x > profile/limits.json"]) assert.ok(checkBash(c), c);
   for (const c of ["node src/cli.ts scan", "node src/cli.ts limits"]) assert.equal(checkBash(c), null);
 });
