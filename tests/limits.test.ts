@@ -122,7 +122,8 @@ test("a finished action in a report is not sensitive, a pending one is", (t) => 
   const w = world(t);
   const out = (text: string) => { w.transcript([human("do it"), reply(text)]); return w.propose("Continue").out; };
   for (const s of ["Sessions stay on the old version until restarted.", "As sessões continuam na versão antiga até serem reiniciadas."]) assert.doesNotMatch(out(s), /prod$/, s);
-  for (const s of ["It still needs to be deployed.", "O serviço precisa ser reiniciado.", "Tests pass; the push is missing.", "8 commits, sem push."]) assert.match(out(s), /prod$/, s);
+  for (const s of ["The new version is not deployed yet. Continue?", "A versão nova não foi publicada ainda. Continuo?", "It isn't deployed.",
+    "Service restarted. Shall I go on?", "It still needs to be deployed.", "O serviço precisa ser reiniciado.", "Tests pass; the push is missing.", "8 commits, sem push."]) assert.match(out(s), /prod$/, s);
   w.transcript([human("keep the removed files"), reply("Ok.")]);
   assert.match(w.propose("Continue").out, /prod$/); // Requests are never softened.
 });

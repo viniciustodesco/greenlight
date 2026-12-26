@@ -98,7 +98,7 @@ Known credential formats and Brazilian CPFs are masked before anything is shown 
 ## Know the limits
 
 - **It prevents mistakes. It is not a sandbox.** An agent with a free shell could get around it.
-- **Sensitive actions are detected by keywords**, in English and Portuguese. A finished action in a report ("the servers were restarted") does not count, but pending ones do. Expect some extra prompts, and do not rely on it to catch every phrasing.
+- **Sensitive actions are detected by keywords**, in English and Portuguese. A finished action in a report ("the servers were restarted") does not count, unless the same reply asks, negates or leaves something to do. Expect some extra prompts, and do not rely on it to catch every phrasing.
 - **Transcripts are not a stable API.** A Claude Code update can break the scan.
 - **Different permission modes can hold a message** in the receiving session until you accept it there.
 - `focus` and `handoff` support Terminal.app only.

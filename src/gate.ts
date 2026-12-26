@@ -17,16 +17,16 @@ export function isSensitive(message: string): boolean {
     .replace(/[_\d]+/g, " ").toLowerCase());
 }
 
-const INTENT = /\?|\b(?:falta|precis|dev[eo]|pr[oó]xim|vou|vamos|posso|quer|pode|quando|antes|depois|need|must|should|will|going to|next|can|want|before|after|then|to be|ready|pending|pendente)/iu;
+const PENDING = /\?|n['’]t\b|\b(?:not|yet|still|without|wait|hold|block|n[aã]o|ainda|sem|nem|aguard|esper|bloque|falta|precis|dev[eo]|pr[oó]xim|vou|vamos|posso|quer|pode|quando|antes|depois|need|must|should|will|going to|next|can|want|before|after|then|to be|ready|pending|pendente)/iu;
 const FINISHED = /(?<![\p{L}\w-])\p{L}+(?:ad[oa]s?|id[oa]s?|ed)(?![\p{L}\w-])/giu;
 
 /**
  * Requests, commands and proposed messages match on any sensitive word. In the agent's prose, a finished
- * action ("the servers were restarted") is a report, unless the sentence also points at something still to do.
+ * action ("the servers were restarted") is a report only when nothing in the whole reply is asked, negated or left to do.
  */
 export function isSensitiveContext({ kind, text }: Context): boolean {
   if (kind !== "reply") return isSensitive(text);
-  return text.split(/(?<=[.!?;:])\s+|\n+/).some((s) => isSensitive(INTENT.test(s) ? s : s.replace(FINISHED, " ")));
+  return isSensitive(PENDING.test(text) ? text : text.replace(FINISHED, " "));
 }
 
 /** The whole prompt must be the approval, so quoted or wrapped text never approves anything. */
