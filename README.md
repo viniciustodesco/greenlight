@@ -117,3 +117,7 @@ pnpm test
 Tests run against a fake `claude` and never message a real session.
 
 Inspired by [vectal-labs/director](https://github.com/vectal-labs/director), which does this for bb and cmux. Greenlight is a separate implementation for plain Claude Code.
+
+## License
+
+[MIT](LICENSE)

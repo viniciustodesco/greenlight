@@ -1,6 +1,7 @@
 {
   "name": "greenlight",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "license": "MIT",
   "private": true,
   "description": "Reviews stopped Claude Code sessions and proposes the next step, with approval enforced in code",
   "type": "module",
